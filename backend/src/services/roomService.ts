@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import type { Player, PublicRoom, Room } from '../types/game.js';
-import type { GameType } from '../types/game.js';
+import { memoryMatch } from '../games/memoryMatch.js';
+import type { GameType, MemoryLevel } from '../types/game.js';
 import { getGame } from '../games/registry.js';
 
 export class RoomService {
@@ -9,12 +10,16 @@ export class RoomService {
   createRoom(
     player: Omit<Player, 'seat' | 'connected' | 'rematchRequested' | 'reconnectToken'>,
     gameType: GameType = 'tic-tac-toe',
+    memoryLevel?: MemoryLevel,
   ): Room {
     const code = this.generateCode();
     const room: Room = {
       code,
       gameType,
-      game: getGame(gameType).createInitialState(),
+      game:
+        gameType === 'memory-match'
+          ? memoryMatch.createInitialState(0, memoryLevel)
+          : getGame(gameType).createInitialState(),
       status: 'waiting',
       players: [
         {

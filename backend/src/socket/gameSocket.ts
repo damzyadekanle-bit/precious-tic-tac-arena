@@ -1,7 +1,10 @@
 import type { Server, Socket } from 'socket.io';
 import { roomService } from '../services/roomService.js';
+import { nextDrawing } from '../games/drawAndGuess.js';
+import { nextPokerHand } from '../games/poker.js';
+import { memoryMatch } from '../games/memoryMatch.js';
 import { getGame } from '../games/registry.js';
-import type { GameAction, GameType, Room } from '../types/game.js';
+import type { GameAction, GameType, MemoryLevel, Room } from '../types/game.js';
 
 interface IdentityPayload {
   playerId: string;
@@ -10,6 +13,7 @@ interface IdentityPayload {
 }
 interface CreateRoomPayload extends IdentityPayload {
   gameType?: GameType;
+  memoryLevel?: MemoryLevel;
 }
 interface RoomPayload extends IdentityPayload {
   code: string;
@@ -50,19 +54,21 @@ function clearDrawRoundTimer(room: Room) {
 }
 
 function scheduleDrawRoundExpiry(io: Server, room: Room) {
-  if (room.game.type !== 'draw-and-guess' || !room.game.endsAt || drawRoundTimers.has(room))
-    return;
+  if (room.game.type !== 'draw-and-guess' || !room.game.endsAt || drawRoundTimers.has(room)) return;
 
-  const timer = setTimeout(() => {
-    drawRoundTimers.delete(room);
-    if (roomService.get(room.code) !== room || room.status !== 'playing') return;
-    room.game = getGame(room.gameType).applyAction(room.game, -1, {
-      type: 'expire-draw-round',
-    });
-    room.status = 'finished';
-    room.scores.draws += 1;
-    broadcastRoom(io, room, 'game-over');
-  }, Math.max(0, room.game.endsAt - Date.now()));
+  const timer = setTimeout(
+    () => {
+      drawRoundTimers.delete(room);
+      if (roomService.get(room.code) !== room || room.status !== 'playing') return;
+      room.game = getGame(room.gameType).applyAction(room.game, -1, {
+        type: 'expire-draw-round',
+      });
+      room.status = 'finished';
+      room.scores.draws += 1;
+      broadcastRoom(io, room, 'game-over');
+    },
+    Math.max(0, room.game.endsAt - Date.now()),
+  );
   drawRoundTimers.set(room, timer);
 }
 
@@ -107,11 +113,16 @@ export function registerGameSocket(io: Server, socket: Socket) {
       (player) => player.id === payload.targetPlayerId && player.connected,
     );
     if (!sender || !target || sender.id === target.id) return;
-    io.to(target.socketId).emit('voice-signal', { fromPlayerId: sender.id, signal: payload.signal });
+    io.to(target.socketId).emit('voice-signal', {
+      fromPlayerId: sender.id,
+      signal: payload.signal,
+    });
   });
 
   socket.on('create-room', (payload: CreateRoomPayload, callback) => {
     try {
+      if (payload.memoryLevel !== undefined && ![1, 2, 3].includes(payload.memoryLevel))
+        throw new Error('Choose a valid Memory Match level');
       const room = roomService.createRoom(
         {
           id: payload.playerId,
@@ -120,6 +131,7 @@ export function registerGameSocket(io: Server, socket: Socket) {
           avatar: payload.avatar,
         },
         payload.gameType ?? 'tic-tac-toe',
+        payload.memoryLevel,
       );
       socket.join(room.code);
       reply(callback, {
@@ -174,18 +186,47 @@ export function registerGameSocket(io: Server, socket: Socket) {
         room.players.filter((candidate) => candidate.connected).length < 2
       )
         throw new Error('At least 2 connected players are required');
-      room.game = adapter.applyAction(room.game, player.seat, action, {
+      const previous = room.game;
+      if (
+        previous.type === 'draw-and-guess' &&
+        previous.endsAt !== null &&
+        Date.now() >= previous.endsAt
+      )
+        throw new Error('Time is up');
+      room.game = adapter.applyAction(previous, player.seat, action, {
         playerCount: room.players.length,
         now: Date.now(),
       });
       if (room.gameType === 'i-call-on' && action.type === 'start-game') room.status = 'playing';
       const result = adapter.getResult(room.game);
       if (result.winner !== null) {
-        room.status = 'finished';
         clearDrawRoundTimer(room);
         if (result.winner === 'draw') room.scores.draws += 1;
         else room.scores.wins[result.winner] += 1;
-        broadcastRoom(io, room, 'game-over');
+        if (room.game.type === 'rock-paper-scissors') {
+          room.game = {
+            ...room.game,
+            previous: { choices: room.game.choices, winner: result.winner },
+            choices: [null, null],
+            winner: null,
+            round: room.game.round + 1,
+          };
+          broadcastRoom(io, room);
+        } else {
+          room.status = 'finished';
+          broadcastRoom(io, room, 'game-over');
+        }
+      } else if (
+        action.type === 'draw-strokes' &&
+        previous.type === 'draw-and-guess' &&
+        room.game.type === 'draw-and-guess'
+      ) {
+        io.to(room.code).emit('draw-strokes', {
+          code: room.code,
+          round: room.game.endsAt,
+          offset: previous.strokes.length,
+          strokes: room.game.strokes.slice(previous.strokes.length),
+        });
       } else {
         broadcastRoom(io, room);
         scheduleMismatchHide(io, room);
@@ -236,7 +277,16 @@ export function registerGameSocket(io: Server, socket: Socket) {
       broadcastRoom(io, room, 'rematch-requested');
       if (room.players.length === 2 && room.players.every((p) => p.rematchRequested)) {
         const rounds = room.scores.wins[0] + room.scores.wins[1] + room.scores.draws;
-        room.game = getGame(room.gameType).createInitialState(rounds % 2 === 0 ? 0 : 1);
+        const startingSeat = rounds % 2;
+        if (room.game.type === 'memory-match') {
+          room.game = memoryMatch.createInitialState(startingSeat, room.game.level);
+        } else if (room.game.type === 'draw-and-guess') {
+          room.game = nextDrawing(startingSeat, room.game);
+        } else if (room.game.type === 'poker') {
+          room.game = nextPokerHand(startingSeat, room.game.chipScores);
+        } else {
+          room.game = getGame(room.gameType).createInitialState(startingSeat);
+        }
         room.status = 'playing';
         if (room.game.type === 'draw-and-guess') room.game.endsAt = Date.now() + 60_000;
         room.players.forEach((p) => (p.rematchRequested = false));

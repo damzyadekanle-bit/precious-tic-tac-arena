@@ -1,16 +1,34 @@
 import crypto from 'node:crypto';
-import type { GameAction, GameState, MemoryMatchState, Seat } from '../types/game.js';
+import type { GameAction, GameState, MemoryLevel, MemoryMatchState, Seat } from '../types/game.js';
 import type { GameAdapter, GameResult } from './types.js';
 
-const symbols = ['🌙', '⭐', '🌈', '🍓', '🎲', '🚀'];
+const symbols = [
+  '🌙',
+  '⭐',
+  '🌈',
+  '🍓',
+  '🎲',
+  '🚀',
+  '🐢',
+  '🎸',
+  '🍕',
+  '🐙',
+  '⚽',
+  '🌻',
+  '🦋',
+  '🚲',
+  '🍉',
+];
+const pairsByLevel = { 1: 6, 2: 10, 3: 15 };
 
 function requireState(state: GameState): MemoryMatchState {
   if (state.type !== 'memory-match') throw new Error('Invalid game state');
   return state;
 }
 
-function shuffledDeck(): string[] {
-  const deck = [...symbols, ...symbols];
+function shuffledDeck(level: MemoryLevel): string[] {
+  const pairs = symbols.slice(0, pairsByLevel[level]);
+  const deck = [...pairs, ...pairs];
   for (let index = deck.length - 1; index > 0; index -= 1) {
     const swap = crypto.randomInt(index + 1);
     [deck[index], deck[swap]] = [deck[swap], deck[index]];
@@ -18,16 +36,18 @@ function shuffledDeck(): string[] {
   return deck;
 }
 
-export const memoryMatch: GameAdapter = {
+export const memoryMatch = {
   type: 'memory-match',
   minPlayers: 2,
   maxPlayers: 2,
-  createInitialState(startingSeat: Seat = 0) {
+  createInitialState(startingSeat: Seat = 0, level: MemoryLevel = 1): MemoryMatchState {
+    const deck = shuffledDeck(level);
     return {
       type: 'memory-match',
-      deck: shuffledDeck(),
+      deck,
+      level,
       revealed: [],
-      matchedBy: Array(12).fill(null),
+      matchedBy: Array(deck.length).fill(null),
       turn: startingSeat,
       winner: null,
       pairScores: [0, 0],
@@ -78,6 +98,7 @@ export const memoryMatch: GameAdapter = {
     const game = requireState(state);
     return {
       type: game.type,
+      level: game.level,
       cards: game.deck.map((symbol, index) =>
         game.revealed.includes(index) || game.matchedBy[index] !== null ? symbol : null,
       ),
@@ -89,4 +110,4 @@ export const memoryMatch: GameAdapter = {
       pairScores: game.pairScores,
     };
   },
-};
+} satisfies GameAdapter;

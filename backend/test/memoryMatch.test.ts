@@ -57,3 +57,21 @@ test('memory match reveals a mismatch and blocks flips until the cards hide', ()
   });
   assert.doesNotThrow(() => memoryMatch.applyAction(state, 1, { type: 'flip', index: 1 }));
 });
+
+test('each difficulty deals a larger deck containing exactly one pair per symbol', () => {
+  for (const [level, cards] of [
+    [1, 12],
+    [2, 20],
+    [3, 30],
+  ] as const) {
+    const state = memoryMatch.createInitialState(1, level);
+    assert.equal(state.deck.length, cards);
+    assert.equal(state.matchedBy.length, cards);
+    const symbols = new Set(state.deck);
+    assert.equal(symbols.size, cards / 2);
+    for (const symbol of symbols)
+      assert.equal(state.deck.filter((card) => card === symbol).length, 2);
+    assert.equal(memoryMatch.toPublicState(state).level, level);
+    assert.equal(state.turn, 1);
+  }
+});

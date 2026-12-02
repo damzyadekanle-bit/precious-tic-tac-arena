@@ -61,7 +61,7 @@ function MemoryBoard({
     <motion.div
       initial={{ opacity: 0, scale: 0.96 }}
       animate={{ opacity: 1, scale: 1 }}
-      className="grid w-full max-w-lg grid-cols-3 gap-3 sm:grid-cols-4"
+      className={`grid w-full max-w-lg gap-2 ${game.cards.length > 20 ? 'grid-cols-5 sm:grid-cols-6' : 'grid-cols-4'}`}
       role="grid"
       aria-label="Memory match cards"
     >
@@ -79,7 +79,7 @@ function MemoryBoard({
                 ? `Card ${index + 1}, ${symbol}${owner !== null ? ', matched' : ''}`
                 : `Card ${index + 1}, face down`
             }
-            className={`aspect-[4/5] rounded-2xl border text-4xl shadow-lg sm:text-5xl ${symbol ? (owner === 0 ? 'border-amber-300/60 bg-amber-300/15' : owner === 1 ? 'border-fuchsia-400/60 bg-fuchsia-400/15' : 'border-white/30 bg-zinc-800') : 'border-white/10 bg-gradient-to-br from-amber-300 to-orange-500 text-zinc-950'} disabled:cursor-not-allowed`}
+            className={`aspect-[4/5] rounded-2xl border text-xl shadow-lg sm:text-3xl ${symbol ? (owner === 0 ? 'border-amber-300/60 bg-amber-300/15' : owner === 1 ? 'border-fuchsia-400/60 bg-fuchsia-400/15' : 'border-white/30 bg-zinc-800') : 'border-white/10 bg-gradient-to-br from-amber-300 to-orange-500 text-zinc-950'} disabled:cursor-not-allowed`}
           >
             <motion.span animate={{ rotateY: symbol ? 0 : 180 }}>{symbol ?? 'D'}</motion.span>
           </motion.button>
