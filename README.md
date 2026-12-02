@@ -1,12 +1,16 @@
 # Damola's Game Room
 
-A real-time multiplayer game room built with React, TypeScript, Vite, Tailwind CSS, Framer Motion, Express, and Socket.IO. Play Tic-Tac-Toe, Memory Match, or the 2–12 player word game I Call On.
+A real-time multiplayer game room built with React, TypeScript, Vite, Tailwind CSS, Framer Motion, Express, and Socket.IO. Create a room and play Tic-Tac-Toe, Memory Match, Rock Paper Scissors, Draw & Guess, Blackjack, heads-up Texas Hold’em, or the 2–12 player word game I Call On.
 
 ## Features
 
 - Real-time multiplayer rooms for 2–12 players
 - Game catalog and server-side game adapter registry
-- Tic-Tac-Toe, Memory Match, and I Call On
+- Memory Match with 12-, 20-, and 30-card boards
+- Draw & Guess with 96 prompts across eight categories and no repeats until a room has used every prompt
+- Rock Paper Scissors with simultaneous reveals, immediate new rounds, and a running tally
+- Two-player Blackjack against a shared dealer with hit and stand
+- Heads-up Texas Hold’em with fixed bets, check/call/fold, and a running play-chip score
 - Discriminated game state and generic game actions
 - Shareable six-character room codes
 - Strict server-side move validation

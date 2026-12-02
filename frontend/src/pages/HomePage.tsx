@@ -3,7 +3,7 @@ import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight, Gamepad2, Sparkles } from 'lucide-react';
 import { useGame } from '../contexts/GameContext';
-import { gameCatalog, type GameType } from '../types/game';
+import { gameCatalog, type GameType, type MemoryLevel } from '../types/game';
 
 export function HomePage() {
   const navigate = useNavigate();
@@ -11,6 +11,7 @@ export function HomePage() {
   const [nickname, setNickname] = useState(identity.nickname);
   const [code, setCode] = useState('');
   const [selectedGame, setSelectedGame] = useState<GameType>('tic-tac-toe');
+  const [memoryLevel, setMemoryLevel] = useState<MemoryLevel>(1);
   const [loading, setLoading] = useState(false);
   const run = async (action: () => Promise<string>) => {
     setLoading(true);
@@ -99,10 +100,32 @@ export function HomePage() {
             maxLength={20}
             className="mt-2 w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 outline-none focus:border-amber-300"
           />
+          {selectedGame === 'memory-match' && (
+            <label className="mt-4 block text-sm font-medium text-zinc-300">
+              Board size
+              <select
+                value={memoryLevel}
+                onChange={(event) => setMemoryLevel(Number(event.target.value) as MemoryLevel)}
+                className="mt-2 block w-full rounded-xl border border-white/10 bg-zinc-900 p-3"
+              >
+                <option value={1}>Level 1 · 12 cards</option>
+                <option value={2}>Level 2 · 20 cards</option>
+                <option value={3}>Level 3 · 30 cards</option>
+              </select>
+            </label>
+          )}
           <button
             type="button"
             disabled={loading}
-            onClick={() => run(() => createRoom(nickname, selectedGame))}
+            onClick={() =>
+              run(() =>
+                createRoom(
+                  nickname,
+                  selectedGame,
+                  selectedGame === 'memory-match' ? memoryLevel : undefined,
+                ),
+              )
+            }
             className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-300 to-orange-500 px-4 py-3 font-bold text-zinc-950 transition hover:brightness-110 disabled:opacity-50"
           >
             Create a room <ArrowRight size={18} />

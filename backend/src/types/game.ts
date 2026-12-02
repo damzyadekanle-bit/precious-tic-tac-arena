@@ -1,6 +1,14 @@
-export type GameType = 'tic-tac-toe' | 'memory-match' | 'i-call-on' | 'rock-paper-scissors' | 'draw-and-guess';
+export type GameType =
+  | 'tic-tac-toe'
+  | 'memory-match'
+  | 'i-call-on'
+  | 'rock-paper-scissors'
+  | 'draw-and-guess'
+  | 'blackjack'
+  | 'poker';
 export type GameStatus = 'waiting' | 'playing' | 'finished';
 export type Seat = number;
+export type MemoryLevel = 1 | 2 | 3;
 export type ICallOnCategory = 'name' | 'animal' | 'food' | 'place' | 'thing';
 export type ICallOnAnswers = Record<ICallOnCategory, string>;
 export type ICallOnPhase =
@@ -40,6 +48,7 @@ export interface TicTacToeState {
 
 export interface MemoryMatchState {
   type: 'memory-match';
+  level?: MemoryLevel;
   deck: string[];
   revealed: number[];
   matchedBy: Array<Seat | null>;
@@ -52,6 +61,8 @@ export interface MemoryMatchState {
 export type RpsChoice = 'rock' | 'paper' | 'scissors';
 export interface RockPaperScissorsState {
   type: 'rock-paper-scissors';
+  round: number;
+  previous: { choices: Array<RpsChoice | null>; winner: Seat | 'draw' } | null;
   choices: Array<RpsChoice | null>;
   winner: Seat | 'draw' | null;
 }
@@ -67,17 +78,23 @@ export interface DrawAndGuessState {
   artistSeat: Seat;
   prompt: string;
   category: string;
+  remainingPrompts: number[];
+  promptIndex: number;
   strokes: DrawStroke[];
   endsAt: number | null;
   winner: Seat | 'draw' | null;
 }
-export interface PublicDrawAndGuessState extends Omit<DrawAndGuessState, 'prompt'> {
+export interface PublicDrawAndGuessState extends Omit<
+  DrawAndGuessState,
+  'prompt' | 'remainingPrompts' | 'promptIndex'
+> {
   prompt: string | null;
   wordLength: number;
 }
 
 export interface PublicMemoryMatchState {
   type: 'memory-match';
+  level?: MemoryLevel;
   pendingMismatch: boolean;
   cards: Array<string | null>;
   revealed: number[];
@@ -87,8 +104,58 @@ export interface PublicMemoryMatchState {
   pairScores: [number, number];
 }
 
-export type GameState = TicTacToeState | MemoryMatchState | ICallOnState | RockPaperScissorsState | DrawAndGuessState;
-export type PublicGameState = TicTacToeState | PublicMemoryMatchState | PublicICallOnState | RockPaperScissorsState | PublicDrawAndGuessState;
+export type Card = { rank: number; suit: 'hearts' | 'diamonds' | 'clubs' | 'spades' };
+export type TableAction = 'hit' | 'stand' | 'check' | 'bet' | 'call' | 'fold';
+export interface BlackjackTable {
+  type: 'blackjack';
+  hands: Card[][];
+  dealer: Array<Card | null>;
+  turn: Seat;
+  stood: boolean[];
+  totals: number[];
+  dealerTotal: number;
+  outcomes: Array<'win' | 'push' | 'loss'>;
+  winner: Seat | 'draw' | null;
+}
+export interface PokerTable {
+  type: 'poker';
+  hands: Array<Array<Card | null>>;
+  board: Card[];
+  street: number;
+  turn: Seat;
+  checked: boolean;
+  toCall: boolean;
+  pot: number;
+  chipScores: number[];
+  result: string | null;
+  winner: Seat | 'draw' | null;
+}
+
+export interface BlackjackState extends Omit<BlackjackTable, 'totals' | 'dealerTotal'> {
+  deck: Card[];
+}
+export interface PokerState extends PokerTable {
+  deck: Card[];
+  button: Seat;
+  committed: number[];
+}
+
+export type GameState =
+  | TicTacToeState
+  | MemoryMatchState
+  | ICallOnState
+  | RockPaperScissorsState
+  | DrawAndGuessState
+  | BlackjackState
+  | PokerState;
+export type PublicGameState =
+  | TicTacToeState
+  | PublicMemoryMatchState
+  | PublicICallOnState
+  | RockPaperScissorsState
+  | PublicDrawAndGuessState
+  | BlackjackTable
+  | PokerTable;
 export type GameAction =
   | { type: 'place'; index: number }
   | { type: 'flip'; index: number }
@@ -102,7 +169,9 @@ export type GameAction =
   | { type: 'end-game' }
   | { type: 'play-again' }
   | { type: 'expire-round' }
-  | { type: 'choose-rps'; choice: RpsChoice }
+  | { type: 'choose-rps'; choice: RpsChoice; round?: number }
+  | { type: 'draw-strokes'; strokes: DrawStroke[]; round: number }
+  | { type: 'table-action'; move: TableAction }
   | { type: 'draw-stroke'; stroke: DrawStroke }
   | { type: 'guess'; guess: string }
   | { type: 'expire-draw-round' };
