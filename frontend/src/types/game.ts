@@ -70,16 +70,42 @@ export interface DrawAndGuessState {
   wordLength: number;
 }
 export type Card = { rank: number; suit: 'hearts' | 'diamonds' | 'clubs' | 'spades' };
-export type TableAction = 'hit' | 'stand' | 'check' | 'bet' | 'call' | 'fold';
+export type TableAction =
+  | 'wager'
+  | 'hit'
+  | 'stand'
+  | 'split'
+  | 'double'
+  | 'surrender'
+  | 'insurance'
+  | 'decline'
+  | 'check'
+  | 'bet'
+  | 'raise'
+  | 'call'
+  | 'fold';
+export type BlackjackOutcome = 'blackjack' | 'win' | 'push' | 'loss' | 'bust' | 'surrender';
+export interface BlackjackHand {
+  cards: Card[];
+  wager: number;
+  split: boolean;
+  done: boolean;
+  outcome: BlackjackOutcome | null;
+}
 export interface BlackjackTable {
   type: 'blackjack';
-  hands: Card[][];
+  phase: 'betting' | 'insurance' | 'playing' | 'settled';
+  hands: Array<Array<BlackjackHand & { total: number }>>;
   dealer: Array<Card | null>;
-  turn: Seat;
-  stood: boolean[];
-  totals: number[];
   dealerTotal: number;
-  outcomes: Array<'win' | 'push' | 'loss'>;
+  turn: Seat;
+  handIndex: number;
+  stacks: number[];
+  wagers: number[];
+  insurance: Array<number | null>;
+  insuranceWon: boolean;
+  net: number[];
+  actions: TableAction[];
   winner: Seat | 'draw' | null;
 }
 export interface PokerTable {
@@ -88,10 +114,13 @@ export interface PokerTable {
   board: Card[];
   street: number;
   turn: Seat;
-  checked: boolean;
-  toCall: boolean;
+  button: Seat;
+  streetBets: number[];
+  toCall: number;
+  minBetTo: number;
+  maxBetTo: number;
   pot: number;
-  chipScores: number[];
+  stacks: number[];
   result: string | null;
   winner: Seat | 'draw' | null;
 }
@@ -109,7 +138,7 @@ export type GameAction =
   | { type: 'flip'; index: number }
   | { type: 'choose-rps'; choice: RpsChoice; round: number }
   | { type: 'draw-strokes'; strokes: DrawStroke[]; round: number }
-  | { type: 'table-action'; move: TableAction }
+  | { type: 'table-action'; move: TableAction; amount?: number }
   | { type: 'guess'; guess: string };
 export type ICallOnAction =
   | { type: 'start-game' }
@@ -157,7 +186,7 @@ export const gameCatalog: Record<GameType, { name: string; description: string; 
   },
   poker: {
     name: 'Texas Hold’em',
-    description: 'Heads-up poker with fixed bets and play chips.',
+    description: 'Heads-up no-limit poker with play chips.',
     icon: '♠',
   },
   'draw-and-guess': {

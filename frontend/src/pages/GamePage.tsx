@@ -108,18 +108,6 @@ export function GamePage() {
   }
   if (room.game.type === 'blackjack' || room.game.type === 'poker') {
     const game = room.game;
-    const result =
-      game.type === 'blackjack'
-        ? me && game.outcomes[me.seat] === 'win'
-          ? 'You beat the dealer!'
-          : me && game.outcomes[me.seat] === 'push'
-            ? 'You tied the dealer'
-            : 'Dealer wins your hand'
-        : game.winner === 'draw'
-          ? 'Split pot'
-          : game.winner === me?.seat
-            ? 'You won the pot!'
-            : 'Opponent won the pot';
     return (
       <main className="relative z-10 mx-auto min-h-screen max-w-2xl space-y-5 px-4 py-8">
         <div className="absolute right-4 top-8">
@@ -134,20 +122,12 @@ export function GamePage() {
         <CardTable
           game={game}
           players={room.players}
-          scores={room.scores}
           me={me}
           active={room.status === 'playing'}
           connected={connected}
-          onAction={(move) => performAction({ type: 'table-action', move })}
+          onAction={(move, amount) => performAction({ type: 'table-action', move, amount })}
+          onNext={requestRematch}
         />
-        {room.status === 'finished' && (
-          <GameOverModal
-            title={result}
-            requested={Boolean(me?.rematchRequested)}
-            onRematch={requestRematch}
-            onLeave={leave}
-          />
-        )}
       </main>
     );
   }
