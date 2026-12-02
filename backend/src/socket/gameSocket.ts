@@ -1,7 +1,8 @@
 import type { Server, Socket } from 'socket.io';
 import { roomService } from '../services/roomService.js';
 import { nextDrawing } from '../games/drawAndGuess.js';
-import { nextPokerHand } from '../games/poker.js';
+import { blackjackMinimum, nextBlackjackHand } from '../games/blackjack.js';
+import { nextPokerHand, pokerMinimum } from '../games/poker.js';
 import { memoryMatch } from '../games/memoryMatch.js';
 import { getGame } from '../games/registry.js';
 import type { GameAction, GameType, MemoryLevel, Room } from '../types/game.js';
@@ -273,6 +274,13 @@ export function registerGameSocket(io: Server, socket: Socket) {
         throw new Error('Rematches are only available after the game');
       const player = room.players.find((p) => p.socketId === socket.id && p.connected);
       if (!player) throw new Error('Player not found');
+      if (
+        room.game.type === 'blackjack' &&
+        room.game.stacks.some((stack) => stack < blackjackMinimum)
+      )
+        throw new Error('A player is below the table minimum. Start a new room for fresh chips.');
+      if (room.game.type === 'poker' && room.game.stacks.some((stack) => stack < pokerMinimum))
+        throw new Error('A player cannot cover the big blind. Start a new room for fresh chips.');
       player.rematchRequested = true;
       broadcastRoom(io, room, 'rematch-requested');
       if (room.players.length === 2 && room.players.every((p) => p.rematchRequested)) {
@@ -283,7 +291,9 @@ export function registerGameSocket(io: Server, socket: Socket) {
         } else if (room.game.type === 'draw-and-guess') {
           room.game = nextDrawing(startingSeat, room.game);
         } else if (room.game.type === 'poker') {
-          room.game = nextPokerHand(startingSeat, room.game.chipScores);
+          room.game = nextPokerHand(startingSeat, room.game.stacks);
+        } else if (room.game.type === 'blackjack') {
+          room.game = nextBlackjackHand(startingSeat, room.game.stacks);
         } else {
           room.game = getGame(room.gameType).createInitialState(startingSeat);
         }

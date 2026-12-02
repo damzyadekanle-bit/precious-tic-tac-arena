@@ -9,8 +9,8 @@ A real-time multiplayer game room built with React, TypeScript, Vite, Tailwind C
 - Memory Match with 12-, 20-, and 30-card boards
 - Draw & Guess with 96 prompts across eight categories and no repeats until a room has used every prompt
 - Rock Paper Scissors with simultaneous reveals, immediate new rounds, and a running tally
-- Two-player Blackjack against a shared dealer with hit and stand
-- Heads-up Texas Hold’em with fixed bets, check/call/fold, and a running play-chip score
+- Two-player Blackjack with 5,000-chip stacks, custom wagers, 3:2 blackjack, split, double down, insurance, and late surrender
+- Heads-up no-limit Texas Hold’em with 5,000-chip stacks, 25/50 blinds, custom bets and raises, and all-in showdowns
 - Discriminated game state and generic game actions
 - Shareable six-character room codes
 - Strict server-side move validation
