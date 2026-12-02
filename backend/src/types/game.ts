@@ -78,6 +78,7 @@ export interface PublicDrawAndGuessState extends Omit<DrawAndGuessState, 'prompt
 
 export interface PublicMemoryMatchState {
   type: 'memory-match';
+  pendingMismatch: boolean;
   cards: Array<string | null>;
   revealed: number[];
   matchedBy: Array<Seat | null>;
@@ -91,6 +92,7 @@ export type PublicGameState = TicTacToeState | PublicMemoryMatchState | PublicIC
 export type GameAction =
   | { type: 'place'; index: number }
   | { type: 'flip'; index: number }
+  | { type: 'hide-mismatch' }
   | { type: 'start-game' }
   | { type: 'start-round'; letter: string; durationSeconds: number }
   | { type: 'update-answers'; answers: ICallOnAnswers }

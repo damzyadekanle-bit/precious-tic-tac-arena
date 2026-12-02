@@ -23,7 +23,7 @@ export const drawAndGuess: GameAdapter = {
   applyAction(state: GameState, seat: Seat, action: GameAction) {
     const game = requireState(state);
     if (game.winner !== null) throw new Error('Round is over');
-    if (action.type === 'expire-draw-round') return { ...game, endsAt: null, winner: 'draw' };
+    if (action.type === 'expire-draw-round' && seat === -1) return { ...game, endsAt: null, winner: 'draw' };
     if (action.type === 'draw-stroke') {
       if (seat !== game.artistSeat) throw new Error('Only the artist can draw');
       const { x, y, toX, toY } = action.stroke;
