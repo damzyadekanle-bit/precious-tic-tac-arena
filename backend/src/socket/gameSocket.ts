@@ -1,7 +1,7 @@
 import type { Server, Socket } from 'socket.io';
 import { roomService } from '../services/roomService.js';
 import { getGame } from '../games/registry.js';
-import type { GameAction, GameType } from '../types/game.js';
+import type { GameAction, GameType, Room } from '../types/game.js';
 
 interface IdentityPayload {
   playerId: string;
@@ -36,29 +36,55 @@ function broadcastRoom(
   room: NonNullable<ReturnType<typeof roomService.get>>,
   event = 'game-update',
 ) {
-  for (const player of room.players)
-    io.to(player.socketId).emit(event, roomService.publicRoom(room, player.seat));
+  for (const player of room.players) {
+    if (player.connected)
+      io.to(player.socketId).emit(event, roomService.publicRoom(room, player.seat));
+  }
 }
 
-function scheduleDrawRoundExpiry(io: Server, room: NonNullable<ReturnType<typeof roomService.get>>) {
-  if (room.game.type !== 'draw-and-guess' || !room.game.endsAt) return;
-  const expectedEnd = room.game.endsAt;
-  setTimeout(() => {
-    const current = roomService.get(room.code);
-    if (
-      !current ||
-      current.game.type !== 'draw-and-guess' ||
-      current.game.endsAt !== expectedEnd ||
-      current.game.winner !== null
-    )
-      return;
-    current.game = getGame(current.gameType).applyAction(current.game, -1, {
+const drawRoundTimers = new WeakMap<Room, ReturnType<typeof setTimeout>>();
+
+function clearDrawRoundTimer(room: Room) {
+  clearTimeout(drawRoundTimers.get(room));
+  drawRoundTimers.delete(room);
+}
+
+function scheduleDrawRoundExpiry(io: Server, room: Room) {
+  if (room.game.type !== 'draw-and-guess' || !room.game.endsAt || drawRoundTimers.has(room))
+    return;
+
+  const timer = setTimeout(() => {
+    drawRoundTimers.delete(room);
+    if (roomService.get(room.code) !== room || room.status !== 'playing') return;
+    room.game = getGame(room.gameType).applyAction(room.game, -1, {
       type: 'expire-draw-round',
     });
-    current.status = 'finished';
-    current.scores.draws += 1;
-    broadcastRoom(io, current, 'game-over');
-  }, Math.max(0, expectedEnd - Date.now()));
+    room.status = 'finished';
+    room.scores.draws += 1;
+    broadcastRoom(io, room, 'game-over');
+  }, Math.max(0, room.game.endsAt - Date.now()));
+  drawRoundTimers.set(room, timer);
+}
+
+const mismatchRevealMs = 1_200;
+
+function scheduleMismatchHide(io: Server, room: Room) {
+  const mismatch = room.game;
+  if (mismatch.type !== 'memory-match' || !mismatch.pendingMismatch) return;
+
+  setTimeout(() => {
+    if (roomService.get(room.code) !== room || room.game !== mismatch) return;
+    room.game = getGame(room.gameType).applyAction(mismatch, -1, { type: 'hide-mismatch' });
+    broadcastRoom(io, room);
+  }, mismatchRevealMs);
+}
+
+function scheduleRoomCleanup(room: Room) {
+  setTimeout(() => {
+    if (roomService.get(room.code) !== room) return;
+    roomService.deleteIfAbandoned(room.code);
+    if (!roomService.get(room.code)) clearDrawRoundTimer(room);
+  }, 30_000);
 }
 
 function advanceDisconnectedCaller(room: NonNullable<ReturnType<typeof roomService.get>>) {
@@ -96,17 +122,6 @@ export function registerGameSocket(io: Server, socket: Socket) {
         payload.gameType ?? 'tic-tac-toe',
       );
       socket.join(room.code);
-      if (room.game.type === 'draw-and-guess' && room.game.endsAt) {
-        const expectedEnd = room.game.endsAt;
-        setTimeout(() => {
-          const current = roomService.get(room.code);
-          if (!current || current.game.type !== 'draw-and-guess' || current.game.endsAt !== expectedEnd || current.game.winner !== null) return;
-          current.game = getGame(current.gameType).applyAction(current.game, -1, { type: 'expire-draw-round' });
-          current.status = 'finished';
-          current.scores.draws += 1;
-          broadcastRoom(io, current, 'game-over');
-        }, Math.max(0, expectedEnd - Date.now()));
-      }
       reply(callback, {
         ok: true,
         room: roomService.publicRoom(room, 0),
@@ -167,11 +182,13 @@ export function registerGameSocket(io: Server, socket: Socket) {
       const result = adapter.getResult(room.game);
       if (result.winner !== null) {
         room.status = 'finished';
+        clearDrawRoundTimer(room);
         if (result.winner === 'draw') room.scores.draws += 1;
         else room.scores.wins[result.winner] += 1;
         broadcastRoom(io, room, 'game-over');
       } else {
         broadcastRoom(io, room);
+        scheduleMismatchHide(io, room);
       }
       if (
         room.gameType === 'i-call-on' &&
@@ -200,17 +217,6 @@ export function registerGameSocket(io: Server, socket: Socket) {
           },
           Math.max(0, expectedEnd - Date.now()),
         );
-      }
-      if (room.gameType === 'draw-and-guess' && room.game.type === 'draw-and-guess' && room.game.endsAt) {
-        const expectedEnd = room.game.endsAt;
-        setTimeout(() => {
-          const current = roomService.get(room.code);
-          if (!current || current.game.type !== 'draw-and-guess' || current.game.endsAt !== expectedEnd || current.game.winner !== null) return;
-          current.game = getGame(current.gameType).applyAction(current.game, -1, { type: 'expire-draw-round' });
-          current.status = 'finished';
-          current.scores.draws += 1;
-          broadcastRoom(io, current, 'game-over');
-        }, Math.max(0, expectedEnd - Date.now()));
       }
       reply(callback, { ok: true });
     } catch (error) {
@@ -254,7 +260,7 @@ export function registerGameSocket(io: Server, socket: Socket) {
     socket.to(code).emit('voice-peer-left', { playerId: player.id });
     advanceDisconnectedCaller(room);
     broadcastRoom(io, room, 'player-left');
-    setTimeout(() => roomService.deleteIfAbandoned(code), 30_000);
+    scheduleRoomCleanup(room);
   });
 
   socket.on('disconnect', () => {
@@ -264,6 +270,6 @@ export function registerGameSocket(io: Server, socket: Socket) {
     if (player) socket.to(room.code).emit('voice-peer-left', { playerId: player.id });
     advanceDisconnectedCaller(room);
     broadcastRoom(io, room, 'player-left');
-    setTimeout(() => roomService.deleteIfAbandoned(room.code), 30_000);
+    scheduleRoomCleanup(room);
   });
 }

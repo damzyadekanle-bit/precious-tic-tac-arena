@@ -36,6 +36,9 @@ export const memoryMatch: GameAdapter = {
   },
   applyAction(state: GameState, seat: Seat, action: GameAction) {
     const game = requireState(state);
+    if (action.type === 'hide-mismatch' && seat === -1 && game.pendingMismatch)
+      return { ...game, revealed: [], pendingMismatch: false };
+    if (game.pendingMismatch) throw new Error('Wait for the cards to turn over');
     if (
       action.type !== 'flip' ||
       !Number.isInteger(action.index) ||
@@ -45,7 +48,7 @@ export const memoryMatch: GameAdapter = {
     )
       throw new Error('Illegal card choice');
     if (game.turn !== seat) throw new Error('It is not your turn');
-    const revealed = game.pendingMismatch ? [] : [...game.revealed];
+    const revealed = [...game.revealed];
     if (revealed.includes(action.index)) throw new Error('Card is already revealed');
     revealed.push(action.index);
     if (revealed.length === 1) return { ...game, revealed, pendingMismatch: false };
@@ -79,6 +82,7 @@ export const memoryMatch: GameAdapter = {
         game.revealed.includes(index) || game.matchedBy[index] !== null ? symbol : null,
       ),
       revealed: game.revealed,
+      pendingMismatch: game.pendingMismatch,
       matchedBy: game.matchedBy,
       turn: game.turn,
       winner: game.winner,

@@ -32,6 +32,7 @@ export function GamePage() {
     room?.status === 'playing' &&
     (room.game.type === 'tic-tac-toe' || room.game.type === 'memory-match') &&
     room.game.turn === me?.seat;
+  const showingMismatch = room?.game.type === 'memory-match' && room.game.pendingMismatch;
   const title = useMemo(() => {
     if (!connected) return 'Reconnecting...';
     if (!room) return 'Loading room...';
@@ -42,8 +43,9 @@ export function GamePage() {
         : room.game.winner === me?.seat
           ? 'Victory!'
           : 'Defeat';
+    if (showingMismatch) return 'No match';
     return myTurn ? 'Your turn' : "Opponent's turn";
-  }, [connected, room, me?.seat, myTurn]);
+  }, [connected, room, me?.seat, myTurn, showingMismatch]);
   useEffect(() => {
     if (room?.status === 'finished') {
       if (room.game.winner === me?.seat) {
@@ -60,18 +62,19 @@ export function GamePage() {
         <div className="animate-pulse text-zinc-400">Connecting to room...</div>
       </main>
     );
+  const leave = () => {
+    play('leave');
+    leaveRoom();
+    navigate('/');
+  };
   if (room.game.type === 'i-call-on') {
-    const leaveICallOn = () => {
-      leaveRoom();
-      navigate('/');
-    };
     return (
       <ICallOnGame
         room={{ ...room, game: room.game }}
         me={me}
         connected={connected}
         performAction={performAction}
-        leave={leaveICallOn}
+        leave={leave}
       />
     );
   }
@@ -79,9 +82,9 @@ export function GamePage() {
     return (
       <main className="relative z-10 mx-auto min-h-screen max-w-2xl px-4 py-8">
         <div className="absolute right-4 top-8"><VoiceChatControl /></div>
-        <RoomInvite code={room.code} gameName={gameCatalog[room.gameType].name} waiting={room.status === 'waiting'} />
-        <div className="mt-10 grid place-items-center"><RockPaperScissorsGame game={room.game} me={me} disabled={room.status !== 'playing'} onChoose={(choice) => performAction({ type: 'choose-rps', choice })} /></div>
-        {room.status === 'finished' && <GameOverModal title={room.game.winner === 'draw' ? 'Draw game' : room.game.winner === me?.seat ? 'Victory!' : 'Defeat'} requested={Boolean(me?.rematchRequested)} onRematch={requestRematch} onLeave={() => { leaveRoom(); navigate('/'); }} />}
+        <RoomInvite code={room.code} gameName={gameCatalog[room.gameType].name} waiting={room.status === 'waiting'} onLeave={leave} />
+        <div className="mt-10 grid place-items-center"><RockPaperScissorsGame game={room.game} me={me} disabled={!connected || room.status !== 'playing'} reconnecting={!connected} onChoose={(choice) => performAction({ type: 'choose-rps', choice })} /></div>
+        {room.status === 'finished' && <GameOverModal title={room.game.winner === 'draw' ? 'Draw game' : room.game.winner === me?.seat ? 'Victory!' : 'Defeat'} requested={Boolean(me?.rematchRequested)} onRematch={requestRematch} onLeave={leave} />}
       </main>
     );
   }
@@ -89,9 +92,9 @@ export function GamePage() {
     return (
       <main className="relative z-10 mx-auto min-h-screen max-w-2xl px-4 py-8">
         <div className="absolute right-4 top-8"><VoiceChatControl /></div>
-        <RoomInvite code={room.code} gameName={gameCatalog[room.gameType].name} waiting={room.status === 'waiting'} />
-        <div className="mt-10 grid place-items-center"><DrawAndGuessGame game={room.game} me={me} disabled={room.status !== 'playing'} onAction={performAction} /></div>
-        {room.status === 'finished' && <GameOverModal title={room.game.winner === 'draw' ? `Time! The word was ${room.game.prompt}` : room.game.winner === me?.seat ? 'Correct guess!' : `They guessed ${room.game.prompt}!`} requested={Boolean(me?.rematchRequested)} onRematch={requestRematch} onLeave={() => { leaveRoom(); navigate('/'); }} />}
+        <RoomInvite code={room.code} gameName={gameCatalog[room.gameType].name} waiting={room.status === 'waiting'} onLeave={leave} />
+        <div className="mt-10 grid place-items-center"><DrawAndGuessGame game={room.game} me={me} disabled={!connected || room.status !== 'playing'} reconnecting={!connected} onAction={performAction} /></div>
+        {room.status === 'finished' && <GameOverModal title={room.game.winner === 'draw' ? `Time! The word was ${room.game.prompt}` : room.game.winner === me?.seat ? 'Correct guess!' : `They guessed ${room.game.prompt}!`} requested={Boolean(me?.rematchRequested)} onRematch={requestRematch} onLeave={leave} />}
       </main>
     );
   }
@@ -107,11 +110,6 @@ export function GamePage() {
     };
     if (navigator.share) await navigator.share(data);
     else await copyCode();
-  };
-  const leave = () => {
-    play('leave');
-    leaveRoom();
-    navigate('/');
   };
   return (
     <main className="relative z-10 mx-auto min-h-screen max-w-6xl px-4 py-6 sm:py-10">
@@ -164,7 +162,7 @@ export function GamePage() {
           </div>
           <GameBoard
             room={room}
-            disabled={!myTurn || !connected || room.status !== 'playing'}
+            disabled={!myTurn || !connected || showingMismatch}
             onMove={(index) => {
               play('move');
               performAction(
@@ -233,7 +231,17 @@ export function GamePage() {
   );
 }
 
-function RoomInvite({ code, gameName, waiting }: { code: string; gameName: string; waiting: boolean }) {
+function RoomInvite({
+  code,
+  gameName,
+  waiting,
+  onLeave,
+}: {
+  code: string;
+  gameName: string;
+  waiting: boolean;
+  onLeave: () => void;
+}) {
   const copyCode = async () => {
     await navigator.clipboard.writeText(code);
     toast.success('Room code copied');
@@ -246,6 +254,13 @@ function RoomInvite({ code, gameName, waiting }: { code: string; gameName: strin
         <button type="button" onClick={copyCode} className="rounded-xl border border-white/10 p-2 hover:bg-white/10" aria-label="Copy room code"><Copy size={18} /></button>
       </div>
       {waiting && <p className="mt-3 text-sm text-zinc-400">Send this code to a friend. The game starts when they join.</p>}
+      <button
+        type="button"
+        onClick={onLeave}
+        className="mt-4 rounded-xl border border-white/10 px-4 py-2 text-sm font-semibold hover:bg-white/10"
+      >
+        Leave Room
+      </button>
     </header>
   );
 }

@@ -22,30 +22,41 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   const [connected, setConnected] = useState(socket.connected);
 
   useEffect(() => {
-    const update = (next: PublicRoom) => setRoom(next);
+    const update = (next: PublicRoom) => {
+      if (next.code === localStorage.getItem('tta_room')) setRoom(next);
+    };
     const connect = () => {
-      setConnected(true);
       const code = localStorage.getItem('tta_room');
       const reconnectToken = localStorage.getItem('tta_reconnect_token');
-      if (!socket.recovered && code && reconnectToken) {
-        const currentIdentity = getIdentity();
-        socket.emit(
-          'join-room',
-          { ...currentIdentity, code, reconnectToken },
-          (res: RoomResponse) => {
-            if (res.ok && res.room) {
-              setRoom(res.room);
-              if (res.reconnectToken)
-                localStorage.setItem('tta_reconnect_token', res.reconnectToken);
-            } else {
-              setRoom(null);
-              localStorage.removeItem('tta_room');
-              localStorage.removeItem('tta_reconnect_token');
-              toast.error(res.error ?? 'Could not reconnect to room');
-            }
-          },
-        );
+      if (!code || !reconnectToken) {
+        setConnected(true);
+        return;
       }
+
+      setConnected(false);
+      const socketId = socket.id;
+      socket.timeout(8_000).emit(
+        'join-room',
+        { ...getIdentity(), code, reconnectToken },
+        (error: Error | null, res?: RoomResponse) => {
+          if (!socket.connected || socket.id !== socketId) return;
+          if (localStorage.getItem('tta_room') !== code) {
+            setConnected(true);
+            return;
+          }
+          if (res?.ok && res.room) {
+            setRoom(res.room);
+            if (res.reconnectToken)
+              localStorage.setItem('tta_reconnect_token', res.reconnectToken);
+          } else {
+            setRoom(null);
+            localStorage.removeItem('tta_room');
+            localStorage.removeItem('tta_reconnect_token');
+            toast.error(res?.error ?? error?.message ?? 'Could not reconnect to room');
+          }
+          setConnected(true);
+        },
+      );
     };
     const disconnect = () => setConnected(false);
     socket.on('connect', connect);
@@ -121,7 +132,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       );
     });
   const performAction = (action: GameAction | ICallOnAction) => {
-    if (!room) return;
+    if (!room || !connected || !socket.connected) return;
     socket.emit(
       'game-action',
       { code: room.code, action },
@@ -131,7 +142,8 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     );
   };
   const requestRematch = () => {
-    if (room) socket.emit('request-rematch', { code: room.code }, () => undefined);
+    if (room && connected && socket.connected)
+      socket.emit('request-rematch', { code: room.code }, () => undefined);
   };
   const leaveRoom = () => {
     if (room) socket.emit('leave-room', { code: room.code });

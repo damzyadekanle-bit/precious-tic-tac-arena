@@ -28,6 +28,7 @@ export interface TicTacToeState {
 }
 export interface MemoryMatchState {
   type: 'memory-match';
+  pendingMismatch: boolean;
   cards: Array<string | null>;
   revealed: number[];
   matchedBy: Array<Seat | null>;

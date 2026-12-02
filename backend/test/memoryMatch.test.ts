@@ -33,7 +33,7 @@ test('memory match awards pairs and keeps the turn after a match', () => {
   }
 });
 
-test('memory match passes the turn after a mismatch', () => {
+test('memory match reveals a mismatch and blocks flips until the cards hide', () => {
   let state = memoryMatch.applyAction(fixedGame(), 0, { type: 'flip', index: 0 });
   state = memoryMatch.applyAction(state, 0, { type: 'flip', index: 2 });
   assert.equal(state.type, 'memory-match');
@@ -41,4 +41,19 @@ test('memory match passes the turn after a mismatch', () => {
     assert.equal(state.turn, 1);
     assert.equal(state.pendingMismatch, true);
   }
+  assert.deepEqual(memoryMatch.toPublicState(state), {
+    ...memoryMatch.toPublicState(fixedGame()),
+    cards: ['A', null, 'B', null],
+    revealed: [0, 2],
+    turn: 1,
+    pendingMismatch: true,
+  });
+  assert.throws(() => memoryMatch.applyAction(state, 1, { type: 'flip', index: 1 }), /Wait/);
+
+  state = memoryMatch.applyAction(state, -1, { type: 'hide-mismatch' });
+  assert.deepEqual(memoryMatch.toPublicState(state), {
+    ...memoryMatch.toPublicState(fixedGame()),
+    turn: 1,
+  });
+  assert.doesNotThrow(() => memoryMatch.applyAction(state, 1, { type: 'flip', index: 1 }));
 });
